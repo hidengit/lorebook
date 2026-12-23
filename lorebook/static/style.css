@@ -182,6 +182,11 @@ option { color: #0c1b2a; background: #fff; }
 .membres button { min-height: 44px; }
 .membres button:not(.danger) { color: var(--doux); }
 .membres button:hover { text-decoration: underline; }
+.membres li:has(details) { flex-wrap: wrap; row-gap: 0; }
+.membres details { flex-basis: 100%; padding-left: 72px; font-size: 15px; }
+.membres li .trouvees { display: flex; flex-wrap: wrap; gap: 14px; padding: 4px 0 14px; }
+.trouvees button { width: 72px; display: block; }
+.trouvees button:hover { outline: 2px solid var(--encre); outline-offset: 3px; border-radius: 50%; }
 .coupe :is(input, .tete) { opacity: .5; }
 .pseudos img { width: 52px; height: 72px; object-fit: cover; object-position: top; border-radius: 4px; display: block; }
 .pseudos select { width: 170px; }
