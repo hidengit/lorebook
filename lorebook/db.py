@@ -110,6 +110,22 @@ MIGRATIONS = [
         (SELECT 1 FROM membre m WHERE plat(m.nom) = plat(membre.nom) AND m.id < membre.id);
     CREATE UNIQUE INDEX membre_nom ON membre(plat(nom));
     """,
+    # Doublons : empreinte visuelle, paires jugées différentes, fichiers fondus dans un autre.
+    """
+    ALTER TABLE capture ADD COLUMN empreinte TEXT;
+    CREATE TABLE distincte (
+        a INTEGER NOT NULL REFERENCES capture(id) ON DELETE CASCADE,
+        b INTEGER NOT NULL REFERENCES capture(id) ON DELETE CASCADE,
+        PRIMARY KEY (a, b),
+        CHECK (a < b)
+    );
+    CREATE INDEX distincte_b ON distincte(b);
+    CREATE TABLE fusion (
+        sha256 TEXT PRIMARY KEY,
+        capture_id INTEGER NOT NULL REFERENCES capture(id) ON DELETE CASCADE
+    );
+    CREATE INDEX fusion_capture ON fusion(capture_id);
+    """,
 ]
 
 

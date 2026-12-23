@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block titre %}Doublons possibles, {% endblock %}
+{% block contenu %}
+<h1 class="intitule">Doublons possibles</h1>
+{% if paires %}
+<p class="bilan">{{ total }} paire{{ 's' if total > 1 }} à vérifier. Garder une capture retire l'autre et regroupe dessus les RT, les likes et les commentaires.</p>
+<ul class="paires">
+{% for paire in paires %}
+  <li>
+    {% for c in paire %}
+    <figure>
+      <a href="{{ url_for('image', numero=c.id, sorte='lecture') }}" target="_blank"><img src="{{ url_for('image', numero=c.id, sorte='lecture') }}" width="{{ c.largeur }}" height="{{ c.hauteur }}" loading="lazy" alt="Capture {{ loop.index }}, {{ date_lisible(c) }}"></a>
+      <figcaption><b>{{ date_lisible(c) }}</b>Ajoutée par {{ c.par }}, {{ c.largeur }} × {{ c.hauteur }}<br>{{ c.rts }} RT, {{ c.likes }} like{{ 's' if c.likes > 1 }}, {{ c.commentaires }} commentaire{{ 's' if c.commentaires > 1 }}</figcaption>
+      <form method="post" data-confirme="Garder celle-ci et supprimer l'autre image ?">
+        <input type="hidden" name="garde" value="{{ c.id }}"><input type="hidden" name="retire" value="{{ paire[1 - loop.index0].id }}">
+        <button class="plein">Garder celle-ci</button>
+      </form>
+    </figure>
+    {% endfor %}
+    <form method="post" action="{{ url_for('distinguer') }}">
+      <input type="hidden" name="a" value="{{ paire[0].id }}"><input type="hidden" name="b" value="{{ paire[1].id }}">
+      <button>Garder les deux</button>
+    </form>
+  </li>
+{% endfor %}
+</ul>
+{% if total > paires|length %}<p class="bilan">Les suivantes s'affichent au fur et à mesure.</p>{% endif %}
+{% else %}<p class="bilan">Rien à vérifier. Les captures qui se ressemblent apparaîtront ici.</p>{% endif %}
+{% endblock %}

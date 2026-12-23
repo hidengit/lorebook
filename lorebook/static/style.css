@@ -185,6 +185,12 @@ option { color: #0c1b2a; background: #fff; }
 .coupe :is(input, .tete) { opacity: .5; }
 .pseudos img { width: 52px; height: 72px; object-fit: cover; object-position: top; border-radius: 4px; display: block; }
 .pseudos select { width: 170px; }
+.paires li { display: grid; grid-template-columns: repeat(2, minmax(0, 340px)); gap: 20px 28px; padding: 44px 0 20px; }
+.paires figure { margin: 0; display: grid; grid-template-rows: 1fr auto auto; gap: 12px; }
+.paires img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; object-position: top left; display: block; }
+.paires figcaption { color: var(--doux); font-size: 15px; overflow-wrap: anywhere; }
+.paires b { display: block; font-size: 19px; font-weight: 600; color: var(--encre); }
+.paires li > form button { min-height: 44px; font-weight: 600; }
 .pseudos + details { margin: 12px 0; }
 .etroit form > .plein { margin-top: 20px; position: sticky; bottom: 20px; }
 

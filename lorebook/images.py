@@ -125,6 +125,27 @@ def deviner_date(img, nom, modifie):
     return None, None, None
 
 
+def surete(c):
+    """Rang de confiance de la date d'une capture ; à source égale, un jour précis l'emporte."""
+    return CONFIANCE.index(c["date_source"]), c["jour"] is not None
+
+
+def empreinte(img):
+    """Dessin des contours d'une image, en hexadécimal : 1 bit par net passage clair ou sombre.
+
+    Deux compressions de la même image donnent presque les mêmes bits.
+    """
+    l, h = 16, 32
+    gris = img.convert("L").resize((l + 1, h + 1), Image.Resampling.BOX).tobytes()
+    bits = 0
+    for y in range(h):
+        for x in range(l):
+            ici = gris[y * (l + 1) + x]
+            for voisin in (gris[y * (l + 1) + x + 1], gris[(y + 1) * (l + 1) + x]):
+                bits = bits << 2 | (voisin > ici + 6) << 1 | (voisin < ici - 6)
+    return f"{bits:x}"
+
+
 def _webp(img, qualite, profil):
     sortie = io.BytesIO()
     # Le profil de couleurs reste (captures d'iPhone en Display P3), le reste non.
@@ -140,7 +161,7 @@ def preparer(octets):
     Les versions sont ré-encodées : ni GPS ni autre métadonnée n'est servi.
 
     Returns:
-        dict avec sha256, ext, img (pour la date), largeur, hauteur,
+        dict avec sha256, ext, img (pour la date), empreinte, largeur, hauteur,
         mini_hauteur, mini et lecture (octets WebP).
     """
     try:
@@ -171,6 +192,7 @@ def preparer(octets):
             "largeur": lecture.width,
             "hauteur": lecture.height,
             "mini_hauteur": max(1, round(mini.height * MINI_LARGEUR / mini.width)),
+            "empreinte": empreinte(lecture),
             "mini": _webp(mini, 82, profil),
             "lecture": _webp(lecture, 90, profil),
         }
