@@ -1,6 +1,6 @@
 """LoreBook : archive privée de captures d'écran d'un groupe d'amis."""
 
-import hashlib
+import io
 import os
 import sqlite3
 import unicodedata
@@ -22,7 +22,7 @@ from flask import (
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import comptes, doublons, ia, images, sauvegarde
+from . import comptes, doublons, ia, images, sauvegarde, tetes
 from .db import db, fermer, migrer, plat
 
 # Fonds au choix de chacun ; les teintes sont dans style.css.
@@ -509,16 +509,29 @@ def create_app(config=None):
             octets = images.portrait(fichier.read())
         except images.ImageRefusee as e:
             return str(e), 400
-        nom = f"{numero}-{hashlib.sha256(octets).hexdigest()[:24]}"
-        # Sous le même verrou : l'ancienne photo effacée ne peut pas être celle qu'on remet.
-        with db() as con:
-            con.execute("BEGIN IMMEDIATE")
-            ancienne = con.execute("SELECT photo FROM membre WHERE id = ?", (numero,)).fetchone()[0]
-            images.ecrire(images.chemin(data, "photos", nom), octets)
-            con.execute("UPDATE membre SET photo = ? WHERE id = ?", (nom, numero))
-            if ancienne and ancienne != nom:
-                images.effacer(images.chemin(data, "photos", ancienne))
+        tetes.poser(data, numero, octets)
         return redirect(url_for("profil" if numero == g.membre["id"] else "membres"))
+
+    @app.get("/tetes/<int:numero>")
+    def tete_trouvee(numero):
+        admin_seulement()
+        return send_file(io.BytesIO(tetes.decouper(data, tete_ou_404(numero))), "image/webp")
+
+    @app.post("/tetes/<int:numero>")
+    def choisir_tete(numero):
+        admin_seulement()
+        t = tete_ou_404(numero)
+        if not t["membre_id"]:
+            abort(400)
+        tetes.poser(data, t["membre_id"], tetes.decouper(data, t))  # choisie : ne bougera plus
+        return redirect(url_for("membres"))
+
+    def tete_ou_404(numero):
+        t = db().execute(
+            "SELECT t.*, c.sha256, p.membre_id FROM tete t JOIN capture c ON c.id = t.capture_id"
+            " JOIN pseudo p ON p.id = t.pseudo_id WHERE t.id = ?", (numero,),
+        ).fetchone()
+        return t or abort(404)
 
     # --- Membres (admin)
 
@@ -598,8 +611,9 @@ def create_app(config=None):
             con.execute("UPDATE pseudo SET membre_id = NULL WHERE membre_id = ?", (numero,))
             con.execute("DELETE FROM correction WHERE membre_id = ?", (numero,))
             con.execute("DELETE FROM membre WHERE id = ?", (numero,))
-        if m["photo"]:
-            images.effacer(images.chemin(data, "photos", m["photo"]))
+            # Sous le verrou : un nouveau profil peut reprendre ce numéro aussitôt après.
+            if m["photo"]:
+                images.effacer(images.chemin(data, "photos", m["photo"]))
         return redirect(url_for("membres"))
 
     def _page_membres(lien=None, erreur=None):
@@ -607,7 +621,8 @@ def create_app(config=None):
             "SELECT m.*, (SELECT count(*) FROM capture WHERE ajoutee_par = m.id) AS n"
             " FROM membre m ORDER BY actif DESC, nom"
         ).fetchall()
-        return page("membres.html", membres=liste, lien=lien, erreur=erreur, vue="")
+        return page("membres.html", membres=liste, lien=lien, erreur=erreur, vue="",
+                    trouvees={m["id"]: tetes.candidates(m["id"]) for m in liste})
 
     @app.post("/membres/<int:numero>/lien")
     def nouveau_lien(numero):
@@ -688,6 +703,7 @@ def create_app(config=None):
                     "UPDATE pseudo SET membre_id = ?, hors_groupe = ? WHERE id = ?",
                     (membre, choix == "hors", numero),
                 )
+        tetes.actualiser(data)  # un pseudo change de mains : sa photo le suit
         return redirect(url_for("pseudos"))
 
     # --- Doublons possibles (admin) : rien n'est retiré sans son choix

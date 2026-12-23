@@ -146,6 +146,17 @@ def empreinte(img):
     return f"{bits:x}"
 
 
+def ressemblance(a, b):
+    """Part des contours en commun entre deux empreintes, de 0 à 1."""
+    a, b = int(a, 16), int(b, 16)
+    return (a & b).bit_count() / ((a | b).bit_count() or 1)
+
+
+def carre(img, profil=None):
+    """Photo de profil : carré centré de 256 px, sans métadonnées."""
+    return _webp(ImageOps.fit(img.convert("RGB"), (256, 256), Image.Resampling.LANCZOS), 88, profil)
+
+
 def _webp(img, qualite, profil):
     sortie = io.BytesIO()
     # Le profil de couleurs reste (captures d'iPhone en Display P3), le reste non.
@@ -205,14 +216,13 @@ def preparer(octets):
 
 
 def portrait(octets):
-    """Photo de profil : carré centré de 256 px, sans métadonnées."""
+    """Photo de profil à partir d'un fichier envoyé."""
     try:
         img = Image.open(io.BytesIO(octets), formats=list(FORMATS))
         if img.width * img.height > PIXELS_MAX:
             raise ImageRefusee("Image trop grande.")
         profil = img.info.get("icc_profile")
-        img = ImageOps.exif_transpose(img).convert("RGB")
-        return _webp(ImageOps.fit(img, (256, 256), Image.Resampling.LANCZOS), 88, profil)
+        return carre(ImageOps.exif_transpose(img), profil)
     except ImageRefusee:
         raise
     except Exception as e:

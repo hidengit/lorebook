@@ -29,6 +29,8 @@
       {% if m.actif %}<form method="post" action="{{ url_for('nouveau_lien', numero=m.id) }}"><button>{{ 'Nouveau lien' if m.mdp_hash or m.invitation_hash else 'Inviter' }}</button></form>{% endif %}
       {% if not m.mdp_hash and not m.admin %}<form method="post" action="{{ url_for('retirer', numero=m.id) }}" data-confirme="Retirer {{ m.nom }} ? Ses pseudos seront à ranger de nouveau."><button class="danger">Retirer</button></form>
       {% elif m.id != moi.id %}<form method="post" action="{{ url_for('acces', numero=m.id) }}"><button {% if m.actif %}class="danger"{% endif %}>{{ 'Couper l\'accès' if m.actif else 'Rétablir' }}</button></form>{% endif %}
+      {% if trouvees[m.id]|length > (1 if m.tete_id else 0) %}<details><summary>Photos trouvées, {{ trouvees[m.id]|length }}</summary>
+      <div class="trouvees">{% for t in trouvees[m.id] %}<form method="post" action="{{ url_for('choisir_tete', numero=t.id) }}"><button aria-label="Choisir la photo {{ loop.index }} pour {{ m.nom }}"><img class="tete" src="{{ url_for('tete_trouvee', numero=t.id) }}" width="256" height="256" loading="lazy" alt=""></button></form>{% endfor %}</div></details>{% endif %}
     </li>
   {% endfor %}
   </ul>

@@ -144,6 +144,29 @@ def lire_une(client, data, budget):
     ).fetchone()
     if not c:
         return "rien"
+
+    def rater():
+        with db() as con:
+            con.execute(
+                "UPDATE capture SET lecture_essais = lecture_essais + 1,"
+                " lecture = iif(lecture_essais + 1 >= ?, 'echec', 'attente') WHERE id = ?",
+                (ESSAIS_MAX, c["id"]),
+            )
+
+    return interroger(
+        lambda: demander(client, images.chemin(data, "lecture", c["sha256"])),
+        lambda reponse: ranger(c["id"], *comprendre(reponse)),
+        rater,
+        budget,
+    )
+
+
+def interroger(appel, finir, rater, budget):
+    """Un appel payant : réserve son coût, puis range la réponse ou note l'échec.
+
+    Returns:
+        « lue », « ratee », « budget » (plafond atteint) ou « panne » (à retenter plus tard).
+    """
     if depense_du_mois() + RESERVE > budget:
         return "budget"
     with db() as con:
@@ -154,10 +177,10 @@ def lire_une(client, data, budget):
             con.execute("UPDATE depense SET dollars = ? WHERE rowid = ?", (dollars, ligne))
 
     try:
-        reponse = demander(client, images.chemin(data, "lecture", c["sha256"]))
+        reponse = appel()
         u = reponse.usage
         payer((u.input_tokens * PRIX_ENTREE + u.output_tokens * PRIX_SORTIE) / 1e6)
-        ranger(c["id"], *comprendre(reponse))
+        finir(reponse)
         return "lue"
     except anthropic.APIConnectionError:
         return "panne"  # réponse peut-être facturée : la réserve reste comptée
@@ -172,21 +195,22 @@ def lire_une(client, data, budget):
         payer(0)  # fichier absent : rien n'est parti
     except Illisible:
         pass
-    with db() as con:
-        con.execute(
-            "UPDATE capture SET lecture_essais = lecture_essais + 1,"
-            " lecture = iif(lecture_essais + 1 >= ?, 'echec', 'attente') WHERE id = ?",
-            (ESSAIS_MAX, c["id"]),
-        )
+    rater()
     return "ratee"
 
 
 def boucle(cle, data, budget, suivre):
     """Vide la file ; avec `suivre`, attend ensuite les nouvelles captures."""
+    from . import tetes  # ici : tetes se sert de ce module
+
     client = anthropic.Anthropic(api_key=cle, max_retries=0, timeout=120)
     compte = {"lue": 0, "ratee": 0}
     while True:
         etat = lire_une(client, data, budget)
+        if etat == "rien":  # tout est lu : chercher des photos de profil
+            etat = tetes.chercher_une(client, data, budget)
+            if etat in compte:
+                continue
         if etat in compte:
             compte[etat] += 1
         elif not suivre:

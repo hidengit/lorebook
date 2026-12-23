@@ -126,6 +126,23 @@ MIGRATIONS = [
     );
     CREATE INDEX fusion_capture ON fusion(capture_id);
     """,
+    # Photos trouvées sur les captures. `tete_id` : photo posée par le site, donc remplaçable.
+    """
+    ALTER TABLE capture ADD COLUMN tetes TEXT NOT NULL DEFAULT 'attente';
+    ALTER TABLE capture ADD COLUMN tetes_essais INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE tete (
+        id INTEGER PRIMARY KEY,
+        capture_id INTEGER NOT NULL REFERENCES capture(id) ON DELETE CASCADE,
+        pseudo_id INTEGER NOT NULL REFERENCES pseudo(id),
+        x INTEGER NOT NULL,
+        y INTEGER NOT NULL,
+        cote INTEGER NOT NULL,
+        empreinte TEXT NOT NULL
+    );
+    CREATE INDEX tete_capture ON tete(capture_id);
+    CREATE INDEX tete_pseudo ON tete(pseudo_id);
+    ALTER TABLE membre ADD COLUMN tete_id INTEGER REFERENCES tete(id) ON DELETE SET NULL;
+    """,
 ]
 
 
