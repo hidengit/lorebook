@@ -62,7 +62,7 @@ nav .mobile { display: none; }
 main { padding: 0 96px 120px var(--bord); }
 .tri { display: flex; align-items: center; gap: 24px 48px; padding: 24px 0 8px; }
 .amis { display: flex; gap: 14px; }
-.tri .amis { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; margin: -6px; padding: 6px; }
+.tri .amis { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; margin: -6px; padding: 6px; user-select: none; -webkit-user-select: none; }
 .amis a, .amis button { display: grid; gap: 7px; justify-items: center; width: 68px; font-size: 14px; line-height: 1.1; overflow-wrap: anywhere; }
 .amis:has([aria-current]) a:not([aria-current]) { color: var(--doux); }
 .amis:has([aria-current]) a:not([aria-current]) .tete { opacity: .35; }
