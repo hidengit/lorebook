@@ -282,6 +282,22 @@ if (vue) {
   suivreAdresse();
 }
 
+/* ---------- Rangée des amis : à la souris, on la tire comme au doigt ---------- */
+const rangee = document.querySelector('.tri .amis');
+if (rangee) {
+  let x, depart, tire = false;
+  rangee.ondragstart = e => e.preventDefault(); // sinon le navigateur emporte le lien ou la photo
+  rangee.onpointerdown = e => { tire = false; x = e.pointerType === 'mouse' && e.button === 0 ? e.clientX : null; depart = rangee.scrollLeft; };
+  rangee.onpointermove = e => {
+    if (x == null || !(e.buttons & 1)) return;
+    // Sous 6 px c'est un clic ; capturer plus tôt empêcherait le lien de s'ouvrir.
+    if (!tire && Math.abs(e.clientX - x) > 6) { tire = true; rangee.setPointerCapture(e.pointerId); }
+    if (tire) rangee.scrollLeft = depart + x - e.clientX;
+  };
+  rangee.onpointerup = rangee.onpointercancel = () => { x = null; setTimeout(() => { tire = false; }); };
+  rangee.addEventListener('click', e => { if (tire) e.preventDefault(); }, true);
+}
+
 /* ---------- Frise des années ---------- */
 const frise = $('frise');
 if (frise) {
