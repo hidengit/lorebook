@@ -22,7 +22,7 @@ from flask import (
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import comptes, ia, images, sauvegarde
+from . import comptes, doublons, ia, images, sauvegarde
 from .db import db, fermer, migrer, plat
 
 # Fonds au choix de chacun ; les teintes sont dans style.css.
@@ -180,6 +180,7 @@ def create_app(config=None):
         return db().execute(
             "SELECT c.*, m.nom AS par,"
             " (SELECT count(*) FROM reaction WHERE capture_id = c.id AND sorte = 'rt') AS rts,"
+            " (SELECT count(*) FROM reaction WHERE capture_id = c.id AND sorte = 'like') AS likes,"
             " (SELECT count(*) FROM commentaire WHERE capture_id = c.id) AS commentaires"
             " FROM capture c JOIN membre m ON m.id = c.ajoutee_par"
             f" WHERE {ou} ORDER BY {ordre}",
@@ -332,30 +333,36 @@ def create_app(config=None):
         # de la même image ne peut passer entre les deux.
         with db() as con:
             con.execute("BEGIN IMMEDIATE")
+            fondue = con.execute(
+                "SELECT c.* FROM fusion f JOIN capture c ON c.id = f.capture_id"
+                " WHERE f.sha256 = ?", (p["sha256"],),
+            ).fetchone()
+            if fondue:
+                return completer_date(con, fondue, dates)
             images.ecrire(images.chemin(data, "originaux", p["sha256"], p["ext"]), octets)
             images.ecrire(images.chemin(data, "lecture", p["sha256"]), p["lecture"])
             images.ecrire(images.chemin(data, "mini", p["sha256"]), p["mini"])
             ligne = con.execute(
                 "INSERT INTO capture(sha256, ext, largeur, hauteur, mini_hauteur, annee, mois,"
-                " jour, heure, date_source, nom_fichier, fichier_date, ajoutee_par)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING RETURNING id",
+                " jour, heure, date_source, nom_fichier, fichier_date, ajoutee_par, empreinte)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(sha256) DO NOTHING RETURNING id",
                 (p["sha256"], p["ext"], p["largeur"], p["hauteur"], p["mini_hauteur"], *dates,
-                 nom, modifie, g.membre["id"]),
+                 nom, modifie, g.membre["id"], p["empreinte"]),
             ).fetchone()
             if ligne:
                 return jsonify(statut="ajoutee", id=ligne["id"], datee=bool(jour)), 201
-            # Renvoyer une image déjà là complète sa date si le nouveau fichier en sait plus.
             c = con.execute("SELECT * FROM capture WHERE sha256 = ?", (p["sha256"],)).fetchone()
-            rang = images.CONFIANCE.index
-            mieux = rang(source), jour is not None
-            if c and mieux > (rang(c["date_source"]), c["jour"] is not None):
-                con.execute(
-                    "UPDATE capture SET annee = ?, mois = ?, jour = ?, heure = ?, date_source = ?"
-                    " WHERE id = ?",
-                    (*dates, c["id"]),
-                )
-                return jsonify(statut="redatee")
-        return jsonify(statut="doublon")
+            return completer_date(con, c, dates)
+
+    def completer_date(con, c, dates):
+        """Renvoyer une image déjà là complète sa date si le nouveau fichier en sait plus."""
+        if images.surete({"date_source": dates[4], "jour": dates[2]}) <= images.surete(c):
+            return jsonify(statut="doublon")
+        con.execute(
+            "UPDATE capture SET annee = ?, mois = ?, jour = ?, heure = ?, date_source = ?"
+            " WHERE id = ?", (*dates, c["id"]),
+        )
+        return jsonify(statut="redatee")
 
     @app.post("/captures/<int:numero>/date")
     def dater(numero):
@@ -382,6 +389,10 @@ def create_app(config=None):
         c = capture_ou_404(numero)
         with db() as con:
             con.execute("DELETE FROM capture WHERE id = ?", (numero,))
+        effacer_fichiers(c)
+        return redirect(url_for("accueil"))
+
+    def effacer_fichiers(c):
         # Deuxième transaction : si l'image vient d'être renvoyée, ses fichiers restent.
         with db() as con:
             con.execute("BEGIN IMMEDIATE")
@@ -389,7 +400,6 @@ def create_app(config=None):
             if not revenue.fetchone():
                 for sorte, ext in (("originaux", c["ext"]), ("lecture", "webp"), ("mini", "webp")):
                     images.effacer(images.chemin(data, sorte, c["sha256"], ext))
-        return redirect(url_for("accueil"))
 
     # --- Vie du groupe : chaque action renvoie le panneau de la capture, à jour
 
@@ -679,6 +689,50 @@ def create_app(config=None):
                     (membre, choix == "hors", numero),
                 )
         return redirect(url_for("pseudos"))
+
+    # --- Doublons possibles (admin) : rien n'est retiré sans son choix
+
+    @app.get("/doublons")
+    def voir_doublons():
+        admin_seulement()
+        doublons.completer(db(), data)
+        toutes = doublons.chercher(db())
+        paires = []
+        for a, b in toutes[:20]:
+            deux = lister("c.id IN (?, ?)", (a, b), "c.largeur * c.hauteur DESC, c.id")
+            if len(deux) == 2:  # sinon supprimée entre-temps
+                paires.append(deux)
+        return page("doublons.html", vue="", paires=paires, total=len(toutes))
+
+    @app.post("/doublons")
+    def fusionner():
+        admin_seulement()
+        garde, retire = deux_captures("garde", "retire")
+        with db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            g_, r = (
+                con.execute("SELECT * FROM capture WHERE id = ?", (n,)).fetchone()
+                for n in (garde, retire)
+            )
+            if g_ and r:  # sinon déjà réglé : double clic, ou autre onglet
+                doublons.fusionner(con, g_, r)
+        if g_ and r:
+            effacer_fichiers(r)
+        return redirect(url_for("voir_doublons"))
+
+    @app.post("/doublons/distinctes")
+    def distinguer():
+        admin_seulement()
+        with db() as con:
+            con.execute(
+                "INSERT OR IGNORE INTO distincte SELECT x.id, y.id FROM capture x, capture y"
+                " WHERE x.id = ? AND y.id = ?", sorted(deux_captures("a", "b")),
+            )
+        return redirect(url_for("voir_doublons"))
+
+    def deux_captures(*champs):
+        a, b = (_entier(request.form.get(c), 1, 2**31) or abort(400) for c in champs)
+        return (a, b) if a != b else abort(400)
 
     # --- Erreurs et commandes
 

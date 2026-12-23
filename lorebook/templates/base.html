@@ -26,7 +26,8 @@
     <a href="{{ url_for('likes') }}">Mes likes</a>
     <a href="{{ url_for('profil') }}">Mon profil</a>
     {% if moi.admin %}<a href="{{ url_for('membres') }}">Le groupe</a>
-    <a href="{{ url_for('pseudos') }}">Les pseudos{% if a_ranger %}, {{ a_ranger }} à ranger{% endif %}</a>{% endif %}
+    <a href="{{ url_for('pseudos') }}">Les pseudos{% if a_ranger %}, {{ a_ranger }} à ranger{% endif %}</a>
+    <a href="{{ url_for('voir_doublons') }}">Doublons possibles</a>{% endif %}
     <form method="post" action="{{ url_for('deconnexion') }}"><button>Se déconnecter</button></form>
   </div>
 </header>
