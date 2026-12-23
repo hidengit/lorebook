@@ -1,0 +1,25 @@
+# Jamais publiés : secrets, base, captures du groupe
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-*
+*.sqlite*
+*.pem
+*.key
+sauvegardes/
+# Notes de travail et consignes pour l'assistant : utiles ici, pas au public
+AGENTS.md
+CLAUDE.md
+ETAT.md
+decisions.md
+/maquettes/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+# Outils locaux de l’assistant (skill de design tiers)
+/.claude/
+/data-*/

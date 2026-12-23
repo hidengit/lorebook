@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titre %}Invitation, {% endblock %}
+{% block corps %}
+<main class="porte">
+{% if invite %}
+  <h1 class="an">Salut {{ invite.nom }}</h1>
+  <form method="post">
+    <p>Choisis un mot de passe pour entrer dans {{ site }}.</p>
+    <label class="champ">Ton nom, pour te connecter<input name="nom" value="{{ invite.nom }}" autocomplete="username" readonly></label>
+    <label class="champ">Mot de passe, {{ mini }} caractères minimum<input name="mdp" type="password" minlength="{{ mini }}" autocomplete="new-password" passwordrules="minlength: {{ mini }};" required autofocus></label>
+    {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+    <button class="plein">Entrer</button>
+  </form>
+{% else %}
+  <h1 class="an">Lien expiré</h1>
+  <p>Ce lien a déjà servi ou il est trop vieux. Demande-en un nouveau à l'admin. <a href="{{ url_for('connexion') }}">Se connecter</a></p>
+{% endif %}
+</main>
+{% endblock %}

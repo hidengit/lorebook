@@ -1,0 +1,34 @@
+# Trois processus sur les mêmes données : le site, le lecteur IA et la copie quotidienne.
+x-commun: &commun
+  image: lorebook
+  pull_policy: never # construite ici, jamais cherchée sur Docker Hub
+  env_file: .env
+  environment: &reglages
+    LOREBOOK_DATA: /data
+    LOREBOOK_HTTPS: "1"
+    LOREBOOK_PROXY: "1" # Caddy est devant
+  user: "${LOREBOOK_UID:-1001}:${LOREBOOK_UID:-1001}" # propriétaire de ./data et ./sauvegardes
+  volumes:
+    - ./data:/data
+    - ./sauvegardes:/sauvegardes
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  site:
+    <<: *commun
+    build: .
+    ports:
+      - "127.0.0.1:${LOREBOOK_PORT:-8081}:8000"
+  lecteur:
+    <<: *commun
+    # Sans clé, ou avec une clé refusée, il réessaie toutes les heures.
+    command: sh -c "flask lire --suivre; sleep 3600"
+    stop_grace_period: 2s
+    depends_on: [site]
+  sauvegarde:
+    <<: *commun
+    command: sh -c "while flask sauvegarder /sauvegardes; do sleep 86400; done; sleep 600"
+    stop_grace_period: 2s
+    depends_on: [site]

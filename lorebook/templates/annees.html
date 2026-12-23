@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titre %}Années, {% endblock %}
+{% block contenu %}
+<h1 class="cache">Années</h1>
+<div class="annees">
+{% for l in lignes %}
+  <a href="{{ url_for('accueil', _anchor='a%d' % l.annee) }}"><b class="an">{{ l.annee }}</b><img src="{{ url_for('image', numero=l.id, sorte='mini') }}" alt="" loading="lazy"><span>{{ l.n }} capture{{ 's' if l.n > 1 }}</span></a>
+{% else %}
+  <p>Aucune capture datée pour l'instant.</p>
+{% endfor %}
+</div>
+{% endblock %}

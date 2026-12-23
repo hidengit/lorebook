@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Vérification du dépôt : fuites, lint, tests. Sort 0 si tout passe.
+set -uo pipefail
+cd "$(dirname "$0")"
+etape() { local nom=$1; shift; "$@" || { echo "verify: ÉCHEC ($nom). Corrige le code, pas le test." >&2; exit 1; }; }
+etape "secrets ou captures suivis par Git" python3 outils/anti_fuite.py
+etape "lint" uv run --quiet ruff check .
+etape "tests" uv run --quiet pytest -q
+echo "verify: OK"

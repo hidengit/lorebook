@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Site en local : http://localhost:8081 (et le lecteur IA si .env contient une clé)
+cd "$(dirname "$0")"
+donnees="${LOREBOOK_DATA:-}"
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+export LOREBOOK_DATA="${donnees:-${LOREBOOK_DATA:-data}}" LOREBOOK_HTTPS=0 LOREBOOK_PROXY=0
+if [ -n "${LOREBOOK_CLE_API:-}" ]; then
+  uv run flask --app lorebook lire --suivre &
+  trap 'kill $!' EXIT
+  uv run flask --app lorebook run --port 8081 "$@"
+else
+  exec uv run flask --app lorebook run --port 8081 "$@"
+fi

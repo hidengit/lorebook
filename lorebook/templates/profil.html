@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tete %}
+{% block titre %}Mon profil, {% endblock %}
+{% block contenu %}
+<div class="etroit">
+  <h1 class="intitule">Mon profil</h1>
+  <form method="post" action="{{ url_for('changer_photo', numero=moi.id) }}" enctype="multipart/form-data" class="portrait"><label>{{ tete(moi) }}{{ 'Changer ma photo' if moi.photo else 'Mettre ma photo' }}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" class="cache" data-envoi></label></form>
+  <form method="post" class="ligne">
+    <label class="champ">Ton nom<input name="nom" value="{{ moi.nom }}" maxlength="40" autocomplete="username" required></label>
+    <button>Enregistrer</button>
+  </form>
+  {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>
+  {% elif request.args.ok %}<p role="status">C'est enregistré.</p>{% endif %}
+  <p class="bilan legende">Prénom ou pseudo, comme tu veux : c'est ce que le groupe voit, et c'est aussi avec ce nom que tu te connectes.</p>
+  <form method="post" action="{{ url_for('changer_couleur') }}">
+    <fieldset class="couleurs"><legend>La couleur du site, pour toi seulement</legend>
+    {% for c in couleurs %}<label><input type="radio" name="couleur" value="{{ c }}" class="cache" data-auto {% if moi.couleur == c %}checked{% endif %}><i data-couleur="{{ c }}" aria-hidden="true">Aa</i>{{ c|capitalize }}</label>{% endfor %}
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

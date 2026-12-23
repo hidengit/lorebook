@@ -1,0 +1,3 @@
+#!/bin/sh
+# Actif après : git config core.hooksPath .githooks
+exec python3 outils/anti_fuite.py

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tete, sections %}
+{% block contenu %}
+<h1 class="cache">{{ site }}</h1>
+{% if groupes or filtre %}
+<div class="tri">
+  <ul class="amis" aria-label="Voir les captures avec">
+  {% for m in amis %}
+    {% set ici = m.id in choisis %}
+    <li><a href="{{ url_for('accueil', q=q or None, avec=bascules[m.id]) }}" {% if ici %}aria-current="true"{% endif %}>{{ tete(m) }}{{ m.nom }}</a></li>
+  {% endfor %}
+  </ul>
+  <form role="search">
+    {% for i in choisis|sort %}<input type="hidden" name="avec" value="{{ i }}">{% endfor %}
+    <input type="search" name="q" value="{{ q }}" placeholder="Chercher une phrase" aria-label="Chercher une phrase" enterkeyhint="search">
+  </form>
+</div>
+{% endif %}
+{% if filtre %}
+<p class="bilan">{% if n %}{{ n }} capture{{ 's' if n > 1 }}{% else %}Aucune capture{% endif %}{% if choisis %} avec {{ enumerer(amis|selectattr('id', 'in', choisis)|map(attribute='nom')) }}{% endif %}{% if q %} pour « {{ q }} »{% endif %}. <a href="{{ url_for('accueil') }}">Tout revoir</a></p>
+{% elif not groupes %}
+<div class="vide">
+  <p class="an">Rien encore</p>
+  <p>Glisse tes captures sur la page, ou touche Ajouter.</p>
+</div>
+{% endif %}
+{{ sections(groupes) }}
+{% if groupes|length > 1 %}<div id="frise" aria-hidden="true"></div>{% endif %}
+{% include "_vue.html" %}
+{% endblock %}

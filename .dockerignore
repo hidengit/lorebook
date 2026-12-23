@@ -1,0 +1,6 @@
+# Liste blanche : ni captures, ni .env, ni notes ne peuvent entrer dans l'image.
+*
+!pyproject.toml
+!uv.lock
+!lorebook
+**/__pycache__

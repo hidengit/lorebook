@@ -1,0 +1,9 @@
+# À copier dans /etc/caddy/conf.d/ en remplaçant l'adresse. Caddy gère seul le certificat HTTPS.
+lorebook.example.com {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy 127.0.0.1:8081
+}

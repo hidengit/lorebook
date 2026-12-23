@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tete %}
+{% block titre %}Le groupe, {% endblock %}
+{% block contenu %}
+<div class="etroit">
+  <h1 class="intitule">Le groupe</h1>
+  {% if lien %}
+  <div class="lien" role="status">
+    <p>Envoie ce lien à {{ lien[0] }}. Il marche une seule fois, pendant 7 jours, et ne sera plus affiché.</p>
+    <input readonly value="{{ lien[1] }}" aria-label="Lien d'invitation" id="lien">
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('reglages') }}" class="ligne">
+    <label class="champ">Nom du site<input name="nom" value="{{ site }}" maxlength="30" required></label>
+    <button>Renommer</button>
+  </form>
+  <form method="post" action="{{ url_for('membres') }}" class="ligne">
+    <label class="champ">Ajouter quelqu'un<input name="nom" maxlength="40" placeholder="Son nom" required></label>
+    <button name="profil" value="1">Créer le profil</button>
+    <button>Inviter</button>
+  </form>
+  <p class="bilan">Un profil suffit pour trier, même pour quelqu'un qui n'est plus dans le groupe. Si la personne vient un jour, touche Inviter sur sa ligne : elle retrouve ses pseudos et ses captures.</p>
+  {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+  <ul class="membres">
+  {% for m in membres %}
+    <li {% if not m.actif %}class="coupe"{% endif %}>
+      <form method="post" action="{{ url_for('changer_photo', numero=m.id) }}" enctype="multipart/form-data"><label title="Changer la photo">{{ tete(m) }}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp" class="cache" data-envoi aria-label="Changer la photo de {{ m.nom }}"></label></form>
+      <div><form method="post" action="{{ url_for('renommer', numero=m.id) }}" class="nom" {% if m.mdp_hash %}data-confirme="Changer aussi le nom avec lequel {{ m.nom }} se connecte ?"{% endif %}><input name="nom" value="{{ m.nom }}" maxlength="40" required aria-label="Renommer {{ m.nom }}"></form><span>{% if not m.actif %}Accès coupé{% elif m.admin %}Admin{% elif not m.mdp_hash %}{{ 'Invité, pas encore venu' if m.invitation_hash else 'Sans compte' }}{% else %}{{ m.n }} capture{{ 's' if m.n > 1 }} ajoutée{{ 's' if m.n > 1 }}{% endif %}</span></div>
+      {% if m.actif %}<form method="post" action="{{ url_for('nouveau_lien', numero=m.id) }}"><button>{{ 'Nouveau lien' if m.mdp_hash or m.invitation_hash else 'Inviter' }}</button></form>{% endif %}
+      {% if not m.mdp_hash and not m.admin %}<form method="post" action="{{ url_for('retirer', numero=m.id) }}" data-confirme="Retirer {{ m.nom }} ? Ses pseudos seront à ranger de nouveau."><button class="danger">Retirer</button></form>
+      {% elif m.id != moi.id %}<form method="post" action="{{ url_for('acces', numero=m.id) }}"><button {% if m.actif %}class="danger"{% endif %}>{{ 'Couper l\'accès' if m.actif else 'Rétablir' }}</button></form>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% endblock %}

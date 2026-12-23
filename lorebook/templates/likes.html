@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "_macros.html" import sections %}
+{% block titre %}Mes likes, {% endblock %}
+{% block contenu %}
+<h1 class="intitule">Mes likes</h1>
+{% if not n %}<p class="bilan">Rien pour l'instant. Ouvre une capture et touche le cœur, elle viendra ici.</p>{% endif %}
+{{ sections(groupes) }}
+{% include "_vue.html" %}
+{% endblock %}

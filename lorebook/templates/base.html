@@ -1,0 +1,45 @@
+{% from "_macros.html" import tete %}
+<!DOCTYPE html>
+<html lang="fr"{% if moi %} data-couleur="{{ moi.couleur }}"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>{% block titre %}{% endblock %}{{ site }}</title>
+<link rel="preload" href="{{ url_for('static', filename='polices/familjen.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="icon" href="data:,">
+</head>
+<body>
+{% block corps %}
+<header>
+  <a class="marque" href="{{ url_for('accueil') }}">{{ site }}</a>
+  <nav aria-label="Pages">
+    <a href="{{ url_for('accueil') }}" class="mobile" {% if vue == 'toutes' %}aria-current="page"{% endif %}>Tout</a>
+    <a href="{{ url_for('par_annee') }}" {% if vue == 'annees' %}aria-current="page"{% endif %}>Années</a>
+    <a href="{{ url_for('preferees') }}" {% if vue == 'preferees' %}aria-current="page"{% endif %}>Préférées</a>
+    <a href="{{ url_for('hasard') }}">Au hasard</a>
+  </nav>
+  <button class="plein" id="ajouter">Ajouter</button>
+  <button class="moi" popovertarget="compte" aria-label="Ton compte">{{ tete(moi) }}</button>
+  <div id="compte" popover>
+    <a href="{{ url_for('likes') }}">Mes likes</a>
+    <a href="{{ url_for('profil') }}">Mon profil</a>
+    {% if moi.admin %}<a href="{{ url_for('membres') }}">Le groupe</a>
+    <a href="{{ url_for('pseudos') }}">Les pseudos{% if a_ranger %}, {{ a_ranger }} à ranger{% endif %}</a>{% endif %}
+    <form method="post" action="{{ url_for('deconnexion') }}"><button>Se déconnecter</button></form>
+  </div>
+</header>
+<main>{% block contenu %}{% endblock %}</main>
+<input type="file" id="fichiers" accept="image/png,image/jpeg,image/webp" multiple hidden>
+<div id="envoi" hidden>
+  <p id="bilan" role="status"></p>
+  <progress id="barre" value="0"></progress>
+  <ul id="echecs"></ul>
+  <button id="envoi-fermer" hidden>Fermer</button>
+</div>
+<div id="depot" hidden>Lâche tout ici</div>
+<script src="{{ url_for('static', filename='app.js') }}" type="module"></script>
+{% endblock %}
+</body>
+</html>

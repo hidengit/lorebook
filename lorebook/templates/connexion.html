@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block corps %}
+<main class="porte">
+  <h1 class="an">{{ site }}</h1>
+  <form method="post">
+    <label class="champ">Ton nom<input name="nom" value="{{ nom or '' }}" autocomplete="username" autocapitalize="words" required {% if not nom %}autofocus{% endif %}></label>
+    <label class="champ">Mot de passe<input name="mdp" type="password" autocomplete="current-password" required {% if nom %}autofocus{% endif %}></label>
+    {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>{% endif %}
+    <button class="plein">Entrer</button>
+  </form>
+</main>
+{% endblock %}

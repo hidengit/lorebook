@@ -1,0 +1,37 @@
+# Chaque push et chaque proposition de changement est vérifié. Un push sur main met ensuite
+# le serveur à jour, si la variable de dépôt DEPLOIEMENT vaut « oui ». Secrets nécessaires :
+#   VPS_SSH_KEY (clé limitée à deploy/deployer.sh), VPS_KNOWN_HOSTS, VPS_HOST
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: pipx install uv
+      - run: ./verify
+
+  deployer:
+    needs: verifier
+    if: github.event_name == 'push' && vars.DEPLOIEMENT == 'oui'
+    runs-on: ubuntu-latest
+    concurrency: deployer
+    steps:
+      - name: Mise à jour du serveur
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "deploy@$HOST"

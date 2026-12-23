@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_macros.html" import vignette %}
+{% block titre %}Préférées, {% endblock %}
+{% block contenu %}
+<h1 class="intitule">Préférées</h1>
+<p class="bilan choix"><a href="{{ url_for('preferees') }}" {% if not annee %}aria-current="page"{% endif %}>Depuis toujours</a>
+{% for a in ans %}<a href="{{ url_for('preferees', annee=a.annee) }}" {% if annee == a.annee %}aria-current="page"{% endif %}>{{ a.annee }}</a>
+{% endfor %}</p>
+{% if not lignes %}<p class="bilan">Aucun retweet{% if annee %} en {{ annee }}{% endif %}. Les captures les plus retweetées par le groupe montent ici.</p>{% endif %}
+<ol class="grille classement">
+{% for c in lignes %}<li><b class="rang">{{ loop.index }}</b>{{ vignette(c, not annee) }}</li>{% endfor %}
+</ol>
+{% include "_vue.html" %}
+{% endblock %}

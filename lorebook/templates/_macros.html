@@ -1,0 +1,23 @@
+{# Photo d'un ami, ou la silhouette des comptes sans photo. #}
+{% macro tete(m, id=None) %}
+{%- if m.photo -%}
+<img class="tete" src="{{ url_for('photo', numero=id or m.id, v=m.photo[-8:]) }}" width="256" height="256" alt="">
+{%- else -%}
+<svg class="tete" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="19" r="8"/><path d="M8 48c0-11 7-17 16-17s16 6 16 17z"/></svg>
+{%- endif -%}
+{% endmacro %}
+
+{% macro vignette(c, entiere=False) %}
+<a id="c{{ c.id }}" class="capture" href="{{ url_for('image', numero=c.id, sorte='lecture') }}" data-id="{{ c.id }}" data-date="{{ date_lisible(c) }}" data-par="{{ c.par }}" data-mois="{{ c.mois or '' }}" data-l="{{ c.largeur }}" data-h="{{ c.hauteur }}" aria-label="Ouvrir la capture, {{ date_lisible(c) }}, ajoutée par {{ c.par }}"><img src="{{ url_for('image', numero=c.id, sorte='mini') }}" width="480" height="{{ c.mini_hauteur }}" loading="lazy" decoding="async" alt=""><span><i>{{ date_lisible(c) if entiere else date_courte(c) }}</i><b class="rts">{{ '%d RT' % c.rts if c.rts }}</b></span></a>
+{% endmacro %}
+
+{% macro sections(groupes) %}
+{% for annee, captures in groupes %}
+<section id="{{ 'a%d' % annee if annee else 'sans-date' }}" {% if annee %}data-annee="{{ annee }}"{% endif %}>
+  <h2 class="an">{{ annee or 'Sans date' }}</h2>
+  <div class="grille">
+  {% for c in captures %}{{ vignette(c) }}{% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endmacro %}

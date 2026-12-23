@@ -1,0 +1,46 @@
+{% from "_macros.html" import tete %}
+<p class="par">Ajoutée par {{ c.par }}{% if c.date_source == 'fichier' %}. Date du fichier, peut-être celle du téléchargement{% endif %}</p>
+<div class="gestes" data-rts="{{ c.rts }}">
+  {% for sorte, nom, trace in [('rt', 'Retweeter', 'M2.5 9.5 6 6l3.5 3.5M6 6.5v8.5a3 3 0 0 0 3 3h4M21.5 14.5 18 18l-3.5-3.5M18 17.5V9a3 3 0 0 0-3-3h-4'), ('like', 'Liker', 'M12 20S4 15.2 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z')] %}
+  <form method="post" action="{{ url_for('reagir', numero=c.id, sorte=sorte) }}" data-vif>
+    <input type="hidden" name="oui" value="{{ 0 if moi.id in qui[sorte] else 1 }}">
+    <button class="{{ sorte }}" aria-pressed="{{ 'true' if moi.id in qui[sorte] else 'false' }}" aria-label="{{ nom }}, {{ qui[sorte]|length }}"><svg viewBox="0 0 24 24"><path d="{{ trace }}"/></svg>{{ qui[sorte]|length or '' }}</button>
+  </form>
+  {% endfor %}
+</div>
+{% if qui.rt %}<p class="par">Retweetée par {{ enumerer(qui.rt.values()) }}</p>{% endif %}
+{% if qui.like %}<p class="par">Likée par {{ enumerer(qui.like.values()) }}</p>{% endif %}
+
+<ol class="fil">
+{% for k in fils %}
+  <li>{{ tete(k, k.membre_id) }}<div><b>{{ k.nom }}</b> <time>{{ k.quand|jour }}</time>
+    {% if moi.admin or k.membre_id == moi.id %}<form method="post" action="{{ url_for('supprimer_commentaire', numero=k.id) }}" data-vif><button aria-label="Effacer ce commentaire">Effacer</button></form>{% endif %}
+    <p>{{ k.texte }}</p></div></li>
+{% endfor %}
+</ol>
+<form method="post" action="{{ url_for('commenter', numero=c.id) }}" data-vif class="ecrire">
+  <textarea name="texte" rows="1" maxlength="1000" required placeholder="Un commentaire" aria-label="Un commentaire"></textarea>
+  <button>Envoyer</button>
+</form>
+
+<details class="reglage">
+  <summary>{% if presents %}Avec {{ enumerer(amis|selectattr('id', 'in', presents)|map(attribute='nom')) }}{% else %}Qui est dessus ?{% endif %}</summary>
+  {% if pseudos %}<p class="par">Aussi : {{ pseudos|map(attribute='nom')|join(', ') }}</p>{% endif %}
+  <div class="amis">
+  {% for m in amis %}
+    <form method="post" action="{{ url_for('corriger_presence', numero=c.id) }}" data-vif><input type="hidden" name="membre" value="{{ m.id }}"><input type="hidden" name="oui" value="{{ 0 if m.id in presents else 1 }}"><button aria-pressed="{{ 'true' if m.id in presents else 'false' }}">{{ tete(m) }}{{ m.nom }}</button></form>
+  {% endfor %}
+  </div>
+</details>
+{% if moi.admin or moi.id == c.ajoutee_par or not c.annee %}
+<details class="reglage" id="vue-modif">
+  <summary>{{ 'Corriger la date' if c.annee else 'Mettre une date' }}</summary>
+  <form method="post" id="vue-dater" action="{{ url_for('dater', numero=c.id) }}">
+    <input name="jour" type="number" min="1" max="31" inputmode="numeric" placeholder="Jour" aria-label="Jour" value="{{ c.jour or '' }}">
+    <select name="mois" aria-label="Mois"><option value="">Mois inconnu</option>{% for m in MOIS %}<option value="{{ loop.index }}" {% if c.mois == loop.index %}selected{% endif %}>{{ m }}</option>{% endfor %}</select>
+    <select name="annee" aria-label="Année">{% for a in annees %}<option {% if c.annee == a %}selected{% endif %}>{{ a }}</option>{% endfor %}</select>
+    <button class="plein">Enregistrer</button>
+  </form>
+</details>
+{% endif %}
+{% if moi.admin %}<form method="post" id="vue-supprimer" action="{{ url_for('supprimer', numero=c.id) }}"><button class="danger">Supprimer la capture</button></form>{% endif %}

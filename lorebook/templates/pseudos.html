@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block titre %}Les pseudos, {% endblock %}
+{% macro choix(p) %}
+<li>
+  <a href="{{ url_for('accueil', _anchor='c%d' % p.exemple) }}" aria-label="Voir une capture avec {{ p.nom }}"><img src="{{ url_for('image', numero=p.exemple, sorte='mini') }}" alt="" loading="lazy"></a>
+  <div><b>{{ p.nom }}</b><span>{{ p.n }} capture{{ 's' if p.n > 1 }}</span></div>
+  <select name="p{{ p.id }}" aria-label="Qui est {{ p.nom }} ?">
+    <option value="{{ 'aucun' if p.membre_id or p.hors_groupe }}">Qui est-ce ?</option>
+    {% for m in amis %}<option value="{{ m.id }}" {% if p.membre_id == m.id %}selected{% endif %}>{{ m.nom }}</option>{% endfor %}
+    <option value="nouveau">Créer son profil</option>
+    <option value="hors" {% if p.hors_groupe %}selected{% endif %}>Hors-groupe</option>
+  </select>
+</li>
+{% endmacro %}
+{% block contenu %}
+<div class="etroit">
+  <h1 class="intitule">Les pseudos</h1>
+  <p class="bilan">{% if ia %}{{ etats.get('lue', 0) }} capture{{ 's' if etats.get('lue', 0) > 1 }} lue{{ 's' if etats.get('lue', 0) > 1 }}, {{ etats.get('attente', 0) }} en attente{% if etats.echec %}, {{ etats.echec }} illisible{{ 's' if etats.echec > 1 }}{% endif %}. {{ '%.2f'|format(depense)|replace('.', ',') }} $ dépensés ce mois-ci sur {{ '%g'|format(budget)|replace('.', ',') }} $.{% else %}La lecture automatique est éteinte : aucune clé API n'est configurée.{% endif %}</p>
+  {% if nouveaux or ranges %}
+  <form method="post">
+    {% if nouveaux %}<ul class="membres pseudos">{% for p in nouveaux %}{{ choix(p) }}{% endfor %}</ul>{% endif %}
+    {% if ranges %}
+    <details {% if not nouveaux %}open{% endif %}><summary>Déjà rangés, {{ ranges|length }}</summary>
+    <ul class="membres pseudos">{% for p in ranges %}{{ choix(p) }}{% endfor %}</ul></details>
+    {% endif %}
+    <button class="plein">Enregistrer</button>
+  </form>
+  {% elif ia %}<p class="bilan">Aucun pseudo trouvé pour l'instant.</p>{% endif %}
+</div>
+{% endblock %}
