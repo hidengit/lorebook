@@ -4,12 +4,15 @@ import io
 import os
 import random
 import re
+import sys
 
 import pytest
 from PIL import Image, ImageDraw
 from test_groupe import agir, lire, reponse
 from test_site import O, admin, ami, app, creer, envoyer, lignes  # noqa: F401
 
+import lorebook
+from lorebook import doublons
 from lorebook.db import MIGRATIONS, migrer, ouvrir
 
 # ruff: noqa: F811
@@ -162,7 +165,7 @@ def test_captures_d_avant_la_mise_a_jour(app, admin, ami, tmp_path):
     con.execute("UPDATE capture SET empreinte = NULL")
     con.commit()
     con.close()
-    os.unlink(os.path.join(app.config["DATA"], "mini",
+    os.unlink(os.path.join(app.config["DATA"], "lecture",
                            lignes(app, "SELECT sha256 FROM capture WHERE id = 3")[0][0] + ".webp"))
     assert paires(admin) == [(1, 2)]
     # Une base de la version précédente garde ses captures.
@@ -179,3 +182,76 @@ def test_captures_d_avant_la_mise_a_jour(app, admin, ami, tmp_path):
     con = ouvrir(tmp_path / "v4.db")
     assert tuple(con.execute("SELECT id, sha256, empreinte FROM capture").fetchone()) == (1, "a", None)
     con.close()
+
+
+def test_lecture_finie_apres_la_fusion(app, admin, ami):
+    """La capture gardée est lue par l'IA après coup : les pseudos de l'autre restent."""
+    envoyer(ami, copie(dm(1)))
+    lire(app, reponse("salut", ["@leo", "@nora"]))
+    envoyer(ami, fichier(dm(1)))
+    agir(admin, "/doublons", garde="2", retire="1")
+    lire(app, reponse("salut", ["@nora"]))
+    assert lignes(app, "SELECT p.nom FROM apparition a JOIN pseudo p ON p.id = a.pseudo_id"
+                       " WHERE capture_id = 2 ORDER BY 1") == [("@leo",), ("@nora",)]
+
+
+def test_beaucoup_de_captures_semblables(app, admin, ami):
+    """Le nombre de paires reste borné, et chaque choix en fait venir d'autres."""
+    con = ouvrir(app.config["BASE"])
+    con.executemany(
+        "INSERT INTO capture(sha256, ext, largeur, hauteur, mini_hauteur, ajoutee_par, empreinte,"
+        " texte) VALUES (?, 'png', 1, 2, 1, 1, 'ffff', 'un deux trois quatre cinq six sept huit')",
+        [(str(i),) for i in range(300)],
+    )
+    con.commit()
+    trouvees = doublons.chercher(con)
+    assert 299 <= len(trouvees) <= 300 * 2 * doublons.VOISINES
+    con.executemany("INSERT INTO distincte VALUES (?, ?)", trouvees)
+    suite = doublons.chercher(con)
+    con.close()
+    assert suite and not set(suite) & set(trouvees)
+
+
+def test_phrase_repandue_ne_rapproche_pas_deux_textes(app, admin, ami):
+    commune = " ".join(f"refrain{i}" for i in range(25))
+    fin = " on va au cinema ce soir ensemble"
+    textes = [f"{commune} {i}" for i in range(21)] + [
+        commune + fin, " ".join(f"autre{i}" for i in range(25)) + fin]
+    con = ouvrir(app.config["BASE"])
+    con.executemany(
+        "INSERT INTO capture(sha256, ext, largeur, hauteur, mini_hauteur, ajoutee_par, texte)"
+        " VALUES (?, 'png', 1, 2, 1, 1, ?)", [(str(i), t) for i, t in enumerate(textes)],
+    )
+    con.commit()
+    assert (22, 23) not in doublons.chercher(con)
+    con.close()
+
+
+def test_longues_captures_au_meme_debut(app, admin, ami):
+    for suite in (2, 3):
+        longue = Image.new("RGB", (585, 3798), "white")
+        for k, graine in enumerate((1, suite, suite + 10)):
+            longue.paste(dm(graine), (0, 1266 * k))
+        envoyer(ami, fichier(longue))
+    assert paires(admin) == []
+
+
+@pytest.mark.parametrize("url", ["reaction/rt", "commentaires", "presence"])
+def test_action_sur_une_capture_retiree_au_meme_moment(app, admin, ami, monkeypatch, url):
+    envoyer(ami, fichier(dm(1)))
+    app.testing = False  # comme en ligne : une erreur devient une réponse 500
+    vrai, vue = lorebook.db, []
+
+    def db():
+        """La capture disparaît juste après le contrôle de son existence."""
+        qui = sys._getframe(1).f_code.co_name
+        if vue and qui != "capture_ou_404":
+            autre = ouvrir(app.config["BASE"])
+            autre.execute("DELETE FROM capture")
+            autre.commit()
+            autre.close()
+        vue.extend([1] * (qui == "capture_ou_404"))
+        return vrai()
+
+    monkeypatch.setattr(lorebook, "db", db)
+    assert agir(ami, f"/captures/1/{url}", oui="1", texte="salut", membre="1").status_code == 404

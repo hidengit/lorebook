@@ -736,6 +736,13 @@ def create_app(config=None):
 
     # --- Erreurs et commandes
 
+    @app.errorhandler(sqlite3.IntegrityError)
+    def disparue(e):
+        """Capture retirée par l'admin pendant qu'un ami réagissait ou commentait."""
+        if "FOREIGN KEY" not in str(e):
+            raise e
+        return "Cette capture n'existe plus.", 404
+
     @app.errorhandler(413)
     def trop_lourd(_e):
         mo = app.config["MAX_CONTENT_LENGTH"] // 1024 // 1024

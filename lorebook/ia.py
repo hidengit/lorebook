@@ -115,11 +115,11 @@ def ranger(numero, texte, noms, bulles):
             (texte, bulles, numero),
         ).rowcount:
             return  # supprimée pendant la lecture
-        con.execute("DELETE FROM apparition WHERE capture_id = ?", (numero,))
+        # On ajoute sans effacer : des pseudos peuvent venir d'un doublon regroupé ici.
         for cle, nom in noms.items():
             con.execute("INSERT OR IGNORE INTO pseudo(nom, cle) VALUES (?, ?)", (nom, cle))
             con.execute(
-                "INSERT INTO apparition SELECT ?, id FROM pseudo WHERE cle = ?", (numero, cle)
+                "INSERT OR IGNORE INTO apparition SELECT ?, id FROM pseudo WHERE cle = ?", (numero, cle)
             )
 
 

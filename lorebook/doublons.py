@@ -1,7 +1,8 @@
 """Doublons possibles : deux fichiers différents qui montrent la même capture."""
 
 from collections import Counter, defaultdict
-from itertools import combinations
+from heapq import nlargest
+from itertools import chain
 
 from PIL import Image
 
@@ -12,6 +13,7 @@ from .db import plat
 IMAGE_PAREILLE = 0.8
 TEXTE_PAREIL = 0.7
 SUITES_MIN = 5  # sous ce nombre de suites de mots, un texte est trop court pour conclure
+VOISINES = 5  # paires au plus par capture : les suivantes viennent après les premiers choix
 
 
 def suites(texte):
@@ -20,49 +22,57 @@ def suites(texte):
     return {tuple(mots[i : i + 3]) for i in range(len(mots) - 2)}
 
 
-def _par_image(captures):
-    """Même image recompressée ou réduite."""
+def _par_image(captures, ecartees):
+    """Même image recompressée ou réduite : [(ressemblance, a, b)] pour chaque capture."""
     # ponytail: toutes les paires, environ 1 s pour 3 000 captures ; seul l'admin ouvre la page.
     faites = [
-        (c["id"], c["largeur"] / c["hauteur"], e)
+        (c["largeur"] / c["hauteur"], c["id"], e, e.bit_count())
         for c in captures
         if (e := int(c["empreinte"] or "0", 16))
     ]
-    faites.sort(key=lambda f: f[1])
-    for i, (a, forme, ea) in enumerate(faites):
+    faites.sort()
+    for i, (forme, a, ea, na) in enumerate(faites):
+        proches = []
         for j in range(i + 1, len(faites)):
-            b, autre, eb = faites[j]
+            autre, b, eb, nb = faites[j]
             if autre > forme * 1.03:
                 break
             commun = (ea & eb).bit_count()
-            if commun >= IMAGE_PAREILLE * (ea | eb).bit_count():
-                yield (min(a, b), max(a, b)), commun / (ea | eb).bit_count()
+            if commun >= IMAGE_PAREILLE * (na + nb - commun):
+                paire = (min(a, b), max(a, b))
+                if paire not in ecartees:
+                    proches.append((commun / (na + nb - commun), *paire))
+        yield proches
 
 
-def _par_texte(captures):
+def _par_texte(captures, ecartees):
     """Même conversation recadrée : presque tout le texte de l'une est dans l'autre."""
+    textes = {c["id"]: suites(c["texte"]) for c in captures}
     ou = defaultdict(list)
-    for c in captures:
-        for s in suites(c["texte"]):
-            ou[s].append(c["id"])
-    # Une suite présente partout (texte d'interface) ne dit rien, et coûterait cher.
-    ou = [ids for ids in ou.values() if len(ids) <= 20]
-    tailles = Counter(i for ids in ou for i in ids)
-    communes = Counter(p for ids in ou for p in combinations(sorted(ids), 2))
-    for (a, b), n in communes.items():
-        petite = min(tailles[a], tailles[b])
-        if petite >= SUITES_MIN and n >= TEXTE_PAREIL * petite:
-            yield (a, b), n / petite
+    for i, s in textes.items():
+        for suite in s:
+            ou[suite].append(i)
+    for a, s in textes.items():
+        # Une suite présente partout (texte d'interface) ne dit rien, et coûterait cher.
+        communes = Counter(b for suite in s if len(ou[suite]) <= 20 for b in ou[suite] if b > a)
+        proches = []
+        for b, n in communes.items():
+            petite = min(len(s), len(textes[b]))
+            if petite >= SUITES_MIN and n >= TEXTE_PAREIL * petite and (a, b) not in ecartees:
+                proches.append((n / petite, a, b))
+        yield proches
 
 
 def chercher(con):
     """Paires (id, id) à montrer à l'admin, les plus ressemblantes d'abord."""
-    captures = con.execute("SELECT id, largeur, hauteur, empreinte, texte FROM capture").fetchall()
+    captures = con.execute(
+        "SELECT id, largeur, hauteur, empreinte, texte FROM capture ORDER BY id"
+    ).fetchall()
     ecartees = {tuple(p) for p in con.execute("SELECT a, b FROM distincte")}
     notes = {}
-    for paire, note in (*_par_image(captures), *_par_texte(captures)):
-        if paire not in ecartees:
-            notes[paire] = max(note, notes.get(paire, 0))
+    for proches in chain(_par_image(captures, ecartees), _par_texte(captures, ecartees)):
+        for note, *paire in nlargest(VOISINES, proches):
+            notes[tuple(paire)] = max(note, notes.get(tuple(paire), 0))
     return sorted(notes, key=lambda p: (-notes[p], p))
 
 
@@ -70,7 +80,7 @@ def completer(con, data):
     """Calcule l'empreinte des captures ajoutées avant cette fonction."""
     for c in con.execute("SELECT id, sha256 FROM capture WHERE empreinte IS NULL").fetchall():
         try:
-            with Image.open(images.chemin(data, "mini", c["sha256"])) as img:
+            with Image.open(images.chemin(data, "lecture", c["sha256"])) as img:
                 e = images.empreinte(img)
         except OSError:
             continue  # fichier absent : la capture garde une chance par son texte

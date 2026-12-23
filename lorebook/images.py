@@ -192,7 +192,7 @@ def preparer(octets):
             "largeur": lecture.width,
             "hauteur": lecture.height,
             "mini_hauteur": max(1, round(mini.height * MINI_LARGEUR / mini.width)),
-            "empreinte": empreinte(mini),
+            "empreinte": empreinte(lecture),
             "mini": _webp(mini, 82, profil),
             "lecture": _webp(lecture, 90, profil),
         }
