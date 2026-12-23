@@ -285,6 +285,9 @@ if (vue) {
 /* ---------- Rangée des amis : à la souris, on la tire comme au doigt ---------- */
 const rangee = document.querySelector('.tri .amis');
 if (rangee) {
+  // Choisir un ami recharge la page : la rangée reste où elle était.
+  rangee.scrollLeft = sessionStorage.getItem('rangee') || 0;
+  addEventListener('pagehide', () => sessionStorage.setItem('rangee', rangee.scrollLeft));
   let x, depart, tire = false;
   rangee.ondragstart = e => e.preventDefault(); // sinon le navigateur emporte le lien ou la photo
   rangee.onpointerdown = e => { tire = false; x = e.pointerType === 'mouse' && e.button === 0 ? e.clientX : null; depart = rangee.scrollLeft; };
