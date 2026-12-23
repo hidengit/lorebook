@@ -3,13 +3,14 @@
 import io
 import json
 import os
+import sqlite3
 
 import pytest
 from PIL import Image, ImageDraw
 from test_groupe import FauxClaude, agir, erreur_api, lire, reponse
 from test_site import O, admin, ami, app, creer, envoyer, lignes, png  # noqa: F401
 
-from lorebook import ia, tetes
+from lorebook import ia, images, tetes
 from lorebook.db import MIGRATIONS, migrer, ouvrir
 
 # ruff: noqa: F811
@@ -185,3 +186,60 @@ def test_migration_garde_les_photos(tmp_path):
     con = ouvrir(tmp_path / "v5.db")
     assert tuple(con.execute("SELECT nom, photo, tete_id FROM membre").fetchone()) == ("Nora", "x", None)
     con.close()
+
+
+@pytest.mark.parametrize("brut", [
+    json.dumps({"photos": [{"numero": 1, "x1": 10**400, "y1": 200, "x2": 140, "y2": 300}]}),
+    '{"photos": [{"numero": 1, "x1": 40, "y1": 200, "x2": 1e309, "y2": 300}]}',
+    '{"photos": [{"numero": 1.0, "x1": 40, "y1": 200, "x2": 140, "y2": 300}]}',
+    '{"photos": [{"numero": true, "x1": 40, "y1": 200, "x2": 140, "y2": 300}]}',
+    '{"photos": {}}', '{"photos": ""}', "[]", "null",
+])
+def test_reponse_hostile(app, groupe, ami, brut):
+    assert chercher(app, reponse(brut=brut))[1] == ["ratee"]
+    assert lignes(app, "SELECT count(*) FROM tete") == [(0,)]
+
+
+def test_pseudo_reattribue_pendant_la_decoupe(app, groupe, ami, monkeypatch):
+    vrai = tetes.decouper
+
+    def lent(*args):
+        octets = vrai(*args)
+        monkeypatch.setattr(tetes, "decouper", vrai)
+        agir(groupe, "/pseudos", p1="hors")
+        return octets
+
+    monkeypatch.setattr(tetes, "decouper", lent)
+    chercher(app, vues((1, *A)))
+    assert couleur(ami, 3) is None
+
+
+def test_retirer_efface_la_photo_sous_le_verrou(app, groupe, ami, monkeypatch):
+    """Hors du verrou, un nouveau profil au même numéro pourrait perdre sa photo."""
+    chercher(app, vues((1, *A), (2, *B)))
+    vrai, libre = images.effacer, []
+
+    def effacer(cible):
+        con = sqlite3.connect(app.config["BASE"], timeout=0)
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            libre.append(cible)
+        except sqlite3.OperationalError:
+            pass
+        con.close()
+        vrai(cible)
+
+    monkeypatch.setattr(images, "effacer", effacer)
+    agir(groupe, "/membres/4/retirer")
+    assert libre == [] and len(os.listdir(os.path.join(app.config["DATA"], "photos"))) == 1
+
+
+def test_disque_plein_ne_cache_pas_la_depense(app, groupe, ami, monkeypatch):
+    def plein(*_):
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(images, "ecrire", plein)
+    with pytest.raises(OSError):
+        chercher(app, vues((1, *A)))
+    assert lignes(app, "SELECT tetes FROM capture") == [("vue",)]
+    assert lignes(app, "SELECT count(*) FROM depense WHERE dollars > 0") == [(2,)]

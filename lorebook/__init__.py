@@ -611,8 +611,9 @@ def create_app(config=None):
             con.execute("UPDATE pseudo SET membre_id = NULL WHERE membre_id = ?", (numero,))
             con.execute("DELETE FROM correction WHERE membre_id = ?", (numero,))
             con.execute("DELETE FROM membre WHERE id = ?", (numero,))
-        if m["photo"]:
-            images.effacer(images.chemin(data, "photos", m["photo"]))
+            # Sous le verrou : un nouveau profil peut reprendre ce numéro aussitôt après.
+            if m["photo"]:
+                images.effacer(images.chemin(data, "photos", m["photo"]))
         return redirect(url_for("membres"))
 
     def _page_membres(lien=None, erreur=None):

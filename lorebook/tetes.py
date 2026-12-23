@@ -80,7 +80,12 @@ def comprendre(reponse, echelle, largeur, hauteur, nombre):
         raise ia.Illisible(reponse.stop_reason)
     trouvees = {}
     try:
-        for p in json.loads("".join(b.text for b in reponse.content if b.type == "text"))["photos"]:
+        photos = json.loads("".join(b.text for b in reponse.content if b.type == "text"))["photos"]
+        if not isinstance(photos, list):
+            raise TypeError
+        for p in photos:
+            if not all(type(p[c]) is int for c in ("numero", *CADRE)):
+                raise TypeError
             x1, y1, x2, y2 = (p[c] / echelle for c in CADRE)
             large, haut = x2 - x1, y2 - y1
             cote = round(max(large, haut))
@@ -93,7 +98,7 @@ def comprendre(reponse, echelle, largeur, hauteur, nombre):
             rang = p["numero"] - 1
             if cote > trouvees.get(rang, (0, 0, 0))[2]:
                 trouvees[rang] = (max(0, x), max(0, y), cote)
-    except (ValueError, KeyError, TypeError) as e:
+    except (ValueError, KeyError, TypeError, OverflowError) as e:
         raise ia.Illisible("réponse hors format") from e
     return trouvees
 
@@ -149,7 +154,6 @@ def chercher_une(client, data, budget):
                     "INSERT INTO tete(capture_id, pseudo_id, x, y, cote, empreinte)"
                     " VALUES (?, ?, ?, ?, ?, ?)", (c["id"], pseudos[rang]["id"], x, y, cote, e),
                 )
-        actualiser(data)
 
     def rater():
         with db() as con:
@@ -159,17 +163,25 @@ def chercher_une(client, data, budget):
                 (ia.ESSAIS_MAX, c["id"]),
             )
 
-    return ia.interroger(appel, finir, rater, budget)
+    etat = ia.interroger(appel, finir, rater, budget)
+    if etat == "lue":
+        actualiser(data)
+    return etat
 
 
-def candidates(membre):
-    """Photos trouvées pour un ami, la meilleure d'abord, sans répéter la même image."""
-    gardees = []
-    for t in db().execute(
+def _trouvees(membre):
+    """Toutes les photos trouvées pour un ami, la meilleure d'abord."""
+    return db().execute(
         "SELECT t.*, c.sha256 FROM tete t JOIN capture c ON c.id = t.capture_id"
         f" JOIN pseudo p ON p.id = t.pseudo_id WHERE p.membre_id = ? ORDER BY {MEILLEURE}",
         (membre,),
-    ):
+    )
+
+
+def candidates(membre):
+    """Les mêmes, sans répéter deux fois la même image."""
+    gardees = []
+    for t in _trouvees(membre):
         if not any(images.ressemblance(t["empreinte"], g["empreinte"]) > 0.6 for g in gardees):
             gardees.append(t)
     return gardees
@@ -178,7 +190,7 @@ def candidates(membre):
 def actualiser(data):
     """Pose la meilleure photo trouvée à chaque ami qui n'en a pas choisi une."""
     for m in db().execute(f"SELECT m.* FROM membre m WHERE {LIBRE}").fetchall():
-        t = next(iter(candidates(m["id"])), None)
+        t = _trouvees(m["id"]).fetchone()
         if (t and t["id"]) == m["tete_id"]:
             continue
         try:
@@ -197,8 +209,11 @@ def poser(data, membre, octets, tete=None, auto=False):
         m = con.execute("SELECT photo, tete_id FROM membre WHERE id = ?", (membre,)).fetchone()
         if not m or (auto and m["photo"] and not m["tete_id"]):
             return
-        if tete and not con.execute("SELECT 1 FROM tete WHERE id = ?", (tete,)).fetchone():
-            return
+        if tete and not con.execute(
+            "SELECT 1 FROM tete t JOIN pseudo p ON p.id = t.pseudo_id"
+            " WHERE t.id = ? AND p.membre_id = ?", (tete, membre),
+        ).fetchone():
+            return  # capture retirée ou pseudo réattribué pendant la découpe
         if nom:
             images.ecrire(images.chemin(data, "photos", nom), octets)
         con.execute("UPDATE membre SET photo = ?, tete_id = ? WHERE id = ?", (nom, tete, membre))
